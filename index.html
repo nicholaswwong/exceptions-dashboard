@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shipping Exception Tracker</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;background:#f4f6f8;color:#17202a}
+main{max-width:1240px;margin:0 auto;padding:28px 18px 48px}h1{margin:0 0 6px;font-size:30px}.sub{color:#5b6b7a}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+.kpi,.card{background:#fff;border:1px solid #dbe2e8;border-radius:14px;padding:16px}.kpi b{font-size:28px;display:block}.kpi span{color:#5b6b7a;font-size:13px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}input,select,button{padding:9px 10px;border:1px solid #bfccd6;border-radius:8px;font:inherit;background:#fff}
+button{cursor:pointer;font-weight:600}button:hover{background:#eef3f7}
+.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:1080px}th,td{padding:9px 6px;border-bottom:1px solid #e4eaef;text-align:left;font-size:14px;vertical-align:top}
+.pill{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;display:inline-block}
+.ok{background:#e2f4e5;color:#17652a}.warn{background:#fff1cf;color:#7a5200}.bad{background:#fdecec;color:#9b2226}.info{background:#e2ecfd;color:#174a8b}.muted{background:#edf1f4;color:#52616e}.ice{background:#e0f2f7;color:#0b5a72}
+.small{color:#5b6b7a;font-size:12px}.overdue{color:#9b2226;font-weight:700}.due{color:#7a5200;font-weight:700}
+.schema{font-size:13px;color:#405262;line-height:1.55}.schema code{background:#edf1f4;padding:1px 5px;border-radius:5px}</style></head><body><main>
+<h1>Shipping Exception Tracker</h1>
+<p class="sub">One case queue for every shipment exception — category, carrier status, owner, follow-up date, and dry-ice flag on each case. <strong>All rows below are clearly fictional demo data</strong> (fake customers, fake tracking numbers).</p>
+<div class="kpis" id="kpis"></div>
+<section class="card"><div class="controls">
+<input id="q" placeholder="Search case, quote/order, customer, tracking…" size="36">
+<select id="catSel"><option value="">All categories</option></select>
+<select id="statusSel"><option value="">All statuses</option></select>
+<select id="carrierSel"><option value="">All carriers</option><option>FedEx</option><option>UPS</option></select>
+<select id="ownerSel"><option value="">All owners</option></select>
+<label class="small" style="align-self:center"><input type="checkbox" id="openOnly" checked> Active only</label>
+<label class="small" style="align-self:center"><input type="checkbox" id="iceOnly"> Dry ice only</label>
+<label class="small" style="align-self:center"><input type="checkbox" id="dueOnly"> Follow-up due/overdue</label>
+</div>
+<div class="tablewrap"><table><thead><tr>
+<th>Case / Quote-Order</th><th>Customer / Country</th><th>Carrier / Service / Tracking</th><th>Category</th>
+<th>Status</th><th>Priority</th><th>Owner</th><th>Opened / Follow-up</th><th>Carrier status / reason</th><th>Value</th><th></th>
+</tr></thead><tbody id="rows"></tbody></table></div>
+<p class="small">Demo only — status changes here are in-memory and reset on reload. In production this is backed by a spreadsheet database (see README for the sheet schema).</p>
+</section>
+<section class="card" style="margin-top:14px"><h2 style="margin-top:0;font-size:18px">Data model (production schema)</h2>
+<p class="schema">Sheets: <code>cases</code> · <code>email_drop</code> · <code>archive_cases</code> · <code>imports</code> · <code>reports</code> · <code>settings</code> · <code>people</code><br>
+Case fields: <code>id</code>, <code>quote/order ref</code>, <code>customer</code>, <code>country</code>, <code>carrier</code>, <code>tracking</code>,
+<code>category</code>, <code>status</code>, <code>priorityOverride</code>, <code>owner</code>, <code>opened</code>, <code>nextFollowUp</code>,
+<code>delivered</code>, <code>dryIce</code>, <code>value</code>, <code>service</code>, <code>shipDate</code>, <code>expectedDelivery</code>,
+<code>carrierStatus</code>, <code>carrierReason</code>, <code>caseRef</code>, <code>resolved</code>, <code>updated</code>.</p></section>
+</main>
+<script>
+// Fictional demo data only — fake customers, fake tracking numbers, fake refs.
+const CATEGORIES=['DELIVERY EXCEPTION','CLEARANCE DELAY','WEATHER / OPERATIONAL DELAY','NO UPDATED MOVEMENT','BUSINESS WAS CLOSED','ADDRESS ISSUES','STRANGE STATE','REFUSED','DUTIES & TAXES / PAYMENT','ATTENTION','DELIVERED – NOT RECEIVED'];
+const STATUSES=['Open','Waiting on carrier','Resolved','Returned / reshipped','Cancelled'];
+const DAY=864e5, now=Date.now();
+const d=off=>new Date(now+off*DAY).toISOString().slice(0,10);
+const data=[
+{id:'CASE-DEMO-001',ref:'Q-DEMO-1001',customer:'Example University',country:'Germany',carrier:'FedEx',service:'FedEx International Priority',tracking:'0000 0000 0001',category:'CLEARANCE DELAY',status:'Waiting on carrier',priorityOverride:'High',owner:'Demo Owner A',opened:d(-6),nextFollowUp:d(-1),delivered:'',dryIce:true,value:1240,shipDate:d(-7),expectedDelivery:d(-3),carrierStatus:'Clearance delay',carrierReason:'Commercial invoice review (demo)',caseRef:'DEMO-CR-01',resolved:'',updated:d(0)},
+{id:'CASE-DEMO-002',ref:'ORD-DEMO-1002',customer:'Sample Research Institute',country:'United States',carrier:'UPS',service:'UPS Next Day Air',tracking:'1Z DEMO 0002',category:'NO UPDATED MOVEMENT',status:'Open',priorityOverride:'',owner:'Demo Owner B',opened:d(-3),nextFollowUp:d(0),delivered:'',dryIce:true,value:860,shipDate:d(-4),expectedDelivery:d(-2),carrierStatus:'In transit',carrierReason:'No scan in 48h (demo)',caseRef:'DEMO-CR-02',resolved:'',updated:d(0)},
+{id:'CASE-DEMO-003',ref:'Q-DEMO-1003',customer:'Demo City Hospital',country:'Canada',carrier:'FedEx',service:'FedEx International Priority',tracking:'0000 0000 0003',category:'ADDRESS ISSUES',status:'Open',priorityOverride:'',owner:'Unassigned',opened:d(-2),nextFollowUp:d(1),delivered:'',dryIce:false,value:430,shipDate:d(-3),expectedDelivery:d(0),carrierStatus:'Delivery exception',carrierReason:'Suite number missing (demo)',caseRef:'',resolved:'',updated:d(-1)},
+{id:'CASE-DEMO-004',ref:'ORD-DEMO-1004',customer:'Placeholder Labs',country:'United Kingdom',carrier:'UPS',service:'UPS Worldwide Saver',tracking:'1Z DEMO 0004',category:'DUTIES & TAXES / PAYMENT',status:'Waiting on carrier',priorityOverride:'',owner:'Demo Owner A',opened:d(-5),nextFollowUp:d(2),delivered:'',dryIce:false,value:2150,shipDate:d(-6),expectedDelivery:d(-1),carrierStatus:'Held',carrierReason:'Duties payment pending (demo)',caseRef:'DEMO-CR-04',resolved:'',updated:d(0)},
+{id:'CASE-DEMO-005',ref:'Q-DEMO-1005',customer:'Example University',country:'Japan',carrier:'FedEx',service:'FedEx International Priority',tracking:'0000 0000 0005',category:'WEATHER / OPERATIONAL DELAY',status:'Open',priorityOverride:'',owner:'Demo Owner C',opened:d(-1),nextFollowUp:d(1),delivered:'',dryIce:true,value:980,shipDate:d(-2),expectedDelivery:d(1),carrierStatus:'Delayed',carrierReason:'Weather at hub (demo)',caseRef:'',resolved:'',updated:d(0)},
+{id:'CASE-DEMO-006',ref:'ORD-DEMO-1006',customer:'Fictional Biotech Co.',country:'United States',carrier:'UPS',service:'UPS Next Day Air',tracking:'1Z DEMO 0006',category:'BUSINESS WAS CLOSED',status:'Open',priorityOverride:'',owner:'Demo Owner B',opened:d(-1),nextFollowUp:d(0),delivered:'',dryIce:false,value:310,shipDate:d(-2),expectedDelivery:d(-1),carrierStatus:'Attempted delivery',carrierReason:'Business closed (demo)',caseRef:'',resolved:'',updated:d(0)},
+{id:'CASE-DEMO-007',ref:'Q-DEMO-1007',customer:'Sample Research Institute',country:'France',carrier:'UPS',service:'UPS Worldwide Saver',tracking:'1Z DEMO 0007',category:'DELIVERED – NOT RECEIVED',status:'Open',priorityOverride:'High',owner:'Demo Owner A',opened:d(-4),nextFollowUp:d(-2),delivered:d(-5),dryIce:true,value:1675,shipDate:d(-8),expectedDelivery:d(-5),carrierStatus:'Delivered',carrierReason:'Proof of delivery requested (demo)',caseRef:'DEMO-CR-07',resolved:'',updated:d(-1)},
+{id:'CASE-DEMO-008',ref:'ORD-DEMO-1008',customer:'Demo City Hospital',country:'United States',carrier:'FedEx',service:'FedEx International Priority',tracking:'0000 0000 0008',category:'DELIVERY EXCEPTION',status:'Resolved',priorityOverride:'',owner:'Demo Owner C',opened:d(-9),nextFollowUp:'',delivered:d(-6),dryIce:false,value:540,shipDate:d(-10),expectedDelivery:d(-7),carrierStatus:'Delivered',carrierReason:'Redelivered (demo)',caseRef:'DEMO-CR-08',resolved:d(-6),updated:d(-6)},
+{id:'CASE-DEMO-009',ref:'Q-DEMO-1009',customer:'Placeholder Labs',country:'Australia',carrier:'FedEx',service:'FedEx International Priority',tracking:'0000 0000 0009',category:'REFUSED',status:'Returned / reshipped',priorityOverride:'',owner:'Demo Owner B',opened:d(-12),nextFollowUp:'',delivered:'',dryIce:true,value:720,shipDate:d(-14),expectedDelivery:d(-9),carrierStatus:'Returning to shipper',carrierReason:'Refused by recipient (demo)',caseRef:'DEMO-CR-09',resolved:d(-3),updated:d(-3)},
+{id:'CASE-DEMO-010',ref:'ORD-DEMO-1010',customer:'Fictional Biotech Co.',country:'Netherlands',carrier:'UPS',service:'UPS Worldwide Saver',tracking:'1Z DEMO 0010',category:'STRANGE STATE',status:'Open',priorityOverride:'',owner:'Unassigned',opened:d(-2),nextFollowUp:d(3),delivered:'',dryIce:false,value:265,shipDate:d(-3),expectedDelivery:d(2),carrierStatus:'Exception',carrierReason:'Unexpected routing scan (demo)',caseRef:'',resolved:'',updated:d(0)},
+{id:'CASE-DEMO-011',ref:'Q-DEMO-1011',customer:'Example University',country:'United States',carrier:'UPS',service:'UPS Next Day Air',tracking:'1Z DEMO 0011',category:'ATTENTION',status:'Cancelled',priorityOverride:'',owner:'Demo Owner A',opened:d(-15),nextFollowUp:'',delivered:'',dryIce:false,value:150,shipDate:d(-16),expectedDelivery:d(-14),carrierStatus:'Cancelled',carrierReason:'Order cancelled (demo)',caseRef:'',resolved:d(-13),updated:d(-13)}];
+const ACTIVE=['Open','Waiting on carrier'];
+const statusCls={'Open':'bad','Waiting on carrier':'info','Resolved':'ok','Returned / reshipped':'warn','Cancelled':'muted'};
+const fill=(id,vals)=>vals.forEach(v=>{const o=document.createElement('option');o.textContent=v;document.getElementById(id).appendChild(o)});
+fill('catSel',CATEGORIES);fill('statusSel',STATUSES);fill('ownerSel',[...new Set(data.map(x=>x.owner))]);
+const isActive=x=>ACTIVE.includes(x.status);
+const followState=x=>{if(!x.nextFollowUp||!isActive(x))return '';const t=new Date(x.nextFollowUp+'T23:59:59').getTime();
+ return t<now-DAY?'overdue':(t<now+DAY?'due':'')};
+function priority(x){if(x.priorityOverride)return x.priorityOverride;
+ if(!isActive(x))return '—';const age=(now-new Date(x.opened))/DAY;
+ return (x.dryIce&&age>=3)||followState(x)==='overdue'?'High':age>=2?'Normal':'Low'}
+const prRank={High:0,Normal:1,Low:2,'—':3};
+function render(){
+ const q=document.getElementById('q').value.toLowerCase(),cat=document.getElementById('catSel').value,
+ st=document.getElementById('statusSel').value,car=document.getElementById('carrierSel').value,
+ own=document.getElementById('ownerSel').value,openOnly=document.getElementById('openOnly').checked,
+ iceOnly=document.getElementById('iceOnly').checked,dueOnly=document.getElementById('dueOnly').checked;
+ const shown=data.filter(x=>(!openOnly||isActive(x))&&(!iceOnly||x.dryIce)
+  &&(!dueOnly||followState(x))&&(!cat||x.category===cat)&&(!st||x.status===st)
+  &&(!car||x.carrier===car)&&(!own||x.owner===own)
+  &&JSON.stringify(x).toLowerCase().includes(q))
+  .sort((a,b)=>prRank[priority(a)]-prRank[priority(b)]
+   ||(a.nextFollowUp||'9999').localeCompare(b.nextFollowUp||'9999')
+   ||a.opened.localeCompare(b.opened));
+ document.getElementById('rows').innerHTML=shown.map(x=>{
+  const fs=followState(x),pr=priority(x);
+  return `<tr><td><strong>${x.id}</strong><br>${x.ref}${x.caseRef?`<br><span class="small">Case ref ${x.caseRef}</span>`:''}</td>
+  <td>${x.customer}<br><span class="small">${x.country}</span></td>
+  <td>${x.carrier} · ${x.service}<br><span class="small">${x.tracking}</span>
+   ${x.dryIce?'<br><span class="pill ice">Dry ice</span>':''}</td>
+  <td><span class="pill muted">${x.category}</span></td>
+  <td><span class="pill ${statusCls[x.status]}">${x.status}</span></td>
+  <td>${pr==='—'?'—':`<span class="pill ${pr==='High'?'bad':pr==='Normal'?'warn':'info'}">${pr}${x.priorityOverride?' *':''}</span>`}</td>
+  <td>${x.owner}</td>
+  <td>Opened ${x.opened}<br><span class="${fs}">${x.nextFollowUp?'Follow up '+x.nextFollowUp+(fs?' ('+fs+')':''):'No follow-up'}</span>
+   <br><span class="small">Ship ${x.shipDate} · ETA ${x.expectedDelivery}${x.delivered?' · Delivered '+x.delivered:''}</span></td>
+  <td>${x.carrierStatus}<br><span class="small">${x.carrierReason}</span></td>
+  <td>$${x.value.toLocaleString()}</td>
+  <td>${isActive(x)?`<button onclick="resolveCase('${x.id}')">Resolve</button>`:''}</td></tr>`}).join('')
+  ||'<tr><td colspan="11">No cases match.</td></tr>';
+ const act=data.filter(isActive);
+ document.getElementById('kpis').innerHTML=[['Active cases',act.length],
+  ['Follow-up due/overdue',act.filter(x=>followState(x)).length],
+  ['Dry-ice active',act.filter(x=>x.dryIce).length],
+  ['Unassigned',act.filter(x=>x.owner==='Unassigned').length],
+  ['Waiting on carrier',act.filter(x=>x.status==='Waiting on carrier').length],
+  ['Active value','$'+act.reduce((s,x)=>s+x.value,0).toLocaleString()]]
+  .map(([k,n])=>`<div class="kpi"><b>${n}</b><span>${k}</span></div>`).join('');
+}
+function resolveCase(id){const x=data.find(v=>v.id===id);
+ if(x){x.status='Resolved';x.resolved=d(0);x.nextFollowUp='';x.updated=d(0)}render()}
+document.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',render));render();
+</script></body></html>
